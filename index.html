@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DEAD ZONE: SURVIVORS</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 3D ИГРОВОЙ ХОЛСТ (WebGL) + 2D OVERLAY ДЛЯ ЦИФР И СТРЕЛОК -->
+    <canvas id="gameCanvas"></canvas>
+    <canvas id="overlayCanvas"></canvas>
+
+    <!-- КРАСНАЯ ВИНЬЕТКА ПРИ НИЗКОМ HP -->
+    <div id="lowHpVignette" class="hidden"></div>
+
+    <!-- КНОПКА ЗВУКА И ПАУЗЫ В УГЛУ -->
+    <div id="topRightControls">
+      <button id="btnMute" class="icon-btn" title="Включить / выключить звук">🔊</button>
+      <button id="btnPauseTop" class="icon-btn hidden" title="Пауза (Esc)">⏸</button>
+    </div>
+
+    <!-- ==================== 1. СТАРТОВЫЙ ЭКРАН ==================== -->
+    <section id="screenStart" class="screen">
+      <div class="start-layout">
+        <div class="start-left">
+          <div class="hero-trio-banner">
+            <img src="assets/banner_trio.jpg" alt="Dead Zone Survivors" class="banner-img" />
+            <div class="banner-caption">ТРОЕ ВЫЖИВШИХ ПРОТИВ ОРДЫ</div>
+          </div>
+        </div>
+
+        <div class="start-right">
+          <div class="logo-block">
+            <div class="logo-sub">SURVIVAL ROGUELIKE</div>
+            <h1 class="logo-title">DEAD ZONE</h1>
+            <div class="logo-accent">SURVIVORS</div>
+          </div>
+
+          <div class="nickname-row">
+            <label for="playerNameInput">Твой ник для рекордов:</label>
+            <input id="playerNameInput" type="text" maxlength="16" placeholder="Выживший" />
+          </div>
+
+          <div class="start-info-grid">
+            <div class="how-to-play card-panel">
+              <h3>КАК ИГРАТЬ</h3>
+              <p>Двигайся — герой атакует и применяет навыки автоматически.</p>
+              <div class="controls-visual">
+                <div class="ctrl-box">
+                  <div class="mouse-icon">🖱️</div>
+                  <span>Зажми ЛКМ<br/>(вести курсором)</span>
+                </div>
+                <div class="ctrl-or">ИЛИ</div>
+                <div class="ctrl-box">
+                  <div class="keys-grid">
+                    <span>W</span>
+                    <div><span>A</span><span>S</span><span>D</span></div>
+                  </div>
+                  <span>Клавиатура<br/>/ Стрелки</span>
+                </div>
+              </div>
+              <p class="hint-small">Выбор карточек: клик или клавиши <b>1 / 2 / 3</b>. Пауза: <b>Esc</b>.</p>
+            </div>
+
+            <div class="leaderboard-box card-panel">
+              <h3>РЕКОРДЫ</h3>
+              <div id="leaderboardList" class="leaderboard-list"></div>
+            </div>
+          </div>
+
+          <div class="start-actions">
+            <button id="btnPlay" class="btn-primary btn-large">ИГРАТЬ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. ВЫБОР ГЕРОЯ ==================== -->
+    <section id="screenHero" class="screen hidden">
+      <div class="screen-inner">
+        <h2 class="screen-title">ВЫБЕРИТЕ ГЕРОЯ</h2>
+        <div id="heroCards" class="hero-cards-grid"></div>
+        <div class="bottom-nav">
+          <button id="btnHeroBack" class="btn-round" title="Назад">←</button>
+          <button id="btnHeroNext" class="btn-primary">ДАЛЕЕ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. УЛУЧШЕНИЯ И СЛОЖНОСТЬ ==================== -->
+    <section id="screenPrep" class="screen hidden">
+      <div class="screen-inner prep-inner">
+        <div class="prep-columns">
+          <!-- Слева: Улучшения -->
+          <div class="prep-col">
+            <h2 class="col-title">УЛУЧШЕНИЯ</h2>
+            <p class="col-sub">Собирай золото в забегах и усиливай героев навсегда</p>
+            <div id="metaGrid" class="meta-grid"></div>
+            <div class="gold-footer">
+              <span>ВСЕГО ЗОЛОТА</span>
+              <strong id="prepGoldValue">0 🪙</strong>
+            </div>
+          </div>
+
+          <!-- Справа: Сложность -->
+          <div class="prep-col">
+            <h2 class="col-title">СЛОЖНОСТЬ</h2>
+            <p class="col-sub">Побеждай Тирана, чтобы открывать новые эшелоны и рекорды</p>
+            <div id="echelonList" class="echelon-list"></div>
+          </div>
+        </div>
+
+        <div class="bottom-nav">
+          <button id="btnPrepBack" class="btn-round" title="Назад">←</button>
+          <button id="btnStartRun" class="btn-primary btn-large">НАЧАТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. БОЕВОЙ HUD ==================== -->
+    <div id="hud" class="hidden">
+      <!-- Верхняя панель: Счёт, Золото, Эшелон, Прогресс / HP босса -->
+      <div class="hud-top">
+        <div class="hud-top-stats">
+          <div class="stat-block">
+            <span class="stat-label">СЧЁТ</span>
+            <span id="hudScore" class="stat-val">0</span>
+          </div>
+          <div class="stat-divider"></div>
+          <div class="stat-block">
+            <span class="stat-label">ЗОЛОТО</span>
+            <span id="hudGold" class="stat-val gold-text">0 🪙</span>
+          </div>
+        </div>
+        <div id="hudEchelonBadge" class="echelon-pill">ЭШЕЛОН 1</div>
+
+        <!-- Шкала времени забега -->
+        <div id="hudTimelineWrap" class="timeline-wrap">
+          <span id="hudTimer" class="timer-text">0:00</span>
+          <div class="timeline-bar">
+            <div id="hudTimelineFill" class="timeline-fill"></div>
+            <div class="timeline-mark" data-idx="0" style="left: 25%">?</div>
+            <div class="timeline-mark" data-idx="1" style="left: 52%">?</div>
+            <div class="timeline-mark" data-idx="2" style="left: 78%">?</div>
+            <div class="timeline-boss-icon" style="left: 100%">💀</div>
+          </div>
+        </div>
+
+        <!-- Полоса HP финального босса -->
+        <div id="hudBossBarWrap" class="boss-bar-wrap hidden">
+          <div id="hudBossName" class="boss-name">ТИРАН</div>
+          <div class="boss-hp-outer">
+            <div id="hudBossHpFill" class="boss-hp-fill"></div>
+            <span id="hudBossHpText" class="boss-hp-text">10000 / 10000</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Диалоговая плашка сверху -->
+      <div id="dialogueBanner" class="dialogue-banner hidden">
+        <div id="dialoguePortrait" class="dialogue-portrait">📻</div>
+        <div class="dialogue-content">
+          <div id="dialogueSpeaker" class="dialogue-speaker">РАЦИЯ</div>
+          <div id="dialogueText" class="dialogue-text"></div>
+        </div>
+        <button id="btnSkipDialogue" class="dialogue-skip" title="Пропустить">⏭</button>
+      </div>
+
+      <!-- Левый нижний угол: Побочные задания + Круглая мини-карта -->
+      <div class="hud-bottom-left">
+        <div id="sideQuestBox" class="side-quest-box hidden">
+          <div class="sq-title">ПОБОЧНЫЕ ЗАДАНИЯ</div>
+          <div class="sq-sub">Побеждай мини-боссов ради Тактического кейса</div>
+          <div id="sideQuestList" class="sq-list"></div>
+        </div>
+        <div class="minimap-frame">
+          <canvas id="minimapCanvas" width="176" height="176"></canvas>
+        </div>
+      </div>
+
+      <!-- Нижняя панель героя -->
+      <div class="hud-bottom-center">
+        <div class="xp-ring-wrap">
+          <svg class="xp-ring" viewBox="0 0 64 64">
+            <circle class="xp-ring-bg" cx="32" cy="32" r="27" />
+            <circle id="hudXpCircle" class="xp-ring-fill" cx="32" cy="32" r="27" />
+          </svg>
+          <span id="hudLevel" class="xp-level-num">1</span>
+        </div>
+
+        <div class="hero-hud-panel">
+          <div class="hero-hud-portrait" id="hudHeroPortrait">🏹</div>
+          <div class="hero-hud-main">
+            <div class="hud-slots-row">
+              <div id="hudPassiveSlot" class="passive-dot" title="">★</div>
+              <div id="hudSkillSlots" class="skill-slots"></div>
+              <div id="hudItemSlots" class="item-slots"></div>
+            </div>
+            <div class="hp-bar-outer">
+              <div id="hudHpFill" class="hp-bar-fill"></div>
+              <span id="hudHpText" class="hp-bar-text">120 / 120</span>
+              <span id="hudRegenText" class="hp-regen-text">+0.5</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 5. МОДАЛКА ВЫБОРА (УРОВЕНЬ / ПРЕДМЕТ / КЕЙС) ==================== -->
+    <div id="modalChoice" class="modal-overlay hidden">
+      <div class="choice-container">
+        <div id="choiceHeader" class="choice-header">ПОВЫШЕНИЕ УРОВНЯ</div>
+        <div id="choiceCards" class="choice-cards"></div>
+        <div class="choice-footer">
+          <button id="btnReroll" class="btn-secondary">ЗАМЕНА (ОСТАЛОСЬ: 2)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 6. ПАУЗА ==================== -->
+    <div id="modalPause" class="modal-overlay hidden">
+      <div class="pause-box">
+        <h2>ПАУЗА</h2>
+        <button id="btnResume" class="btn-primary">ПРОДОЛЖИТЬ</button>
+        <button id="btnQuitRun" class="btn-secondary">ВЫЙТИ В МЕНЮ</button>
+      </div>
+    </div>
+
+    <!-- ==================== 7. ИТОГИ ЗАБЕГА (ПОБЕДА / ПОРАЖЕНИЕ) ==================== -->
+    <div id="modalSummary" class="modal-overlay hidden">
+      <div class="summary-box">
+        <h2 id="summaryTitle" class="summary-title">ПОБЕДА!</h2>
+        <div class="summary-grid">
+          <div class="summary-col">
+            <div class="summary-table-head">
+              <span>НАВЫК</span><span>УР.</span><span>УРОН</span><span>ВРЕМЯ</span><span>УРОН/С</span>
+            </div>
+            <div id="summarySkillsList" class="summary-rows"></div>
+          </div>
+
+          <div class="summary-center">
+            <div id="summaryHeroBadge" class="summary-hero-circle">🏹</div>
+            <div class="summary-score-label">ИТОГОВЫЙ СЧЁТ</div>
+            <div id="summaryScore" class="summary-score-val">0</div>
+            <div id="summaryEchelon" class="echelon-pill">ЭШЕЛОН 1</div>
+            <div class="summary-mini-stats">
+              <div><span>ВРЕМЯ</span><strong id="summaryTime">00:00</strong></div>
+              <div><span>УРОВЕНЬ</span><strong id="summaryLevel">1</strong></div>
+              <div><span>ПОЛУЧЕНО</span><strong id="summaryGoldRun" class="gold-text">0</strong></div>
+              <div><span>ВСЕГО</span><strong id="summaryGoldTotal" class="gold-text">0</strong></div>
+            </div>
+          </div>
+
+          <div class="summary-col">
+            <div class="summary-table-head items-head">
+              <span>ПРЕДМЕТ</span><span>УР.</span><span>ВРЕМЯ</span>
+            </div>
+            <div id="summaryItemsList" class="summary-rows"></div>
+          </div>
+        </div>
+
+        <div class="summary-actions">
+          <button id="btnSumHero" class="btn-secondary">ВЫБОР ГЕРОЯ</button>
+          <button id="btnSumPrep" class="btn-secondary">УЛУЧШЕНИЯ И СЛОЖНОСТЬ</button>
+          <button id="btnSumAgain" class="btn-primary">ЕЩЁ РАЗ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ГЛОБАЛЬНЫЙ ТУЛТИП -->
+    <div id="tooltip" class="tooltip hidden"></div>
+  </div>
+
+  <script src="https://unpkg.com/three@0.146.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.146.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://unpkg.com/three@0.146.0/examples/js/utils/SkeletonUtils.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/render3d.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
